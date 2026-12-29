@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: neulbom-care-test
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerCommand: pnpm cloud:render
+    healthCheckPath: /login
+    envVars:
+      - key: APP_MODE
+        value: public-test
+      - key: APP_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PUBLIC_TEST_INVITE
+        sync: false
+      - key: AUTH_KEY
+        sync: false
+      - key: MEMO_KEY
+        sync: false
+      - key: ALLOW_DEMO_SEED
+        value: "false"
+      - key: PAYMENT_PROVIDER
+        value: toss
+      - key: TOSS_CLIENT_KEY
+        sync: false
+      - key: TOSS_SECRET_KEY
+        sync: false
+      - key: TOSS_BRANDPAY_ENABLED
+        value: "false"
+      - key: NOTIFICATION_PROVIDER
+        value: db
+      - key: KAKAO_SELF_BOOKINGS_ENABLED
+        value: "true"
+      - key: KAKAO_SELF_DISPATCH_MODE
+        value: request
+      - key: KAKAO_SELF_STORAGE_KEY
+        sync: false

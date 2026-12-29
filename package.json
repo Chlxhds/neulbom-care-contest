@@ -1,0 +1,60 @@
+{
+  "name": "neulbom-care",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "prisma generate && next build",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "notifications:dispatch": "node scripts/run.mjs scripts/alimtalk.ts",
+    "notifications:watch": "node scripts/run.mjs scripts/alimtalk.ts --watch",
+    "kakao-self:connect": "node scripts/run.mjs scripts/kakao-self.ts --connect",
+    "kakao-self:dispatch": "node scripts/run.mjs scripts/kakao-self.ts",
+    "kakao-self:watch": "node scripts/run.mjs scripts/kakao-self.ts --watch",
+    "cloud:prepare": "node scripts/check-cloud-test.mjs && prisma migrate deploy && prisma db seed",
+    "cloud:web": "node scripts/check-cloud-test.mjs && next start --hostname 0.0.0.0",
+    "cloud:render": "pnpm cloud:prepare && pnpm cloud:web",
+    "retention:purge": "node scripts/run.mjs scripts/retention.ts",
+    "retention:watch": "node scripts/run.mjs scripts/retention.ts --watch"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5.2.2",
+    "@prisma/client": "6.19.3",
+    "date-holidays": "4.0.1",
+    "dotenv": "^17.2.3",
+    "lucide-react": "^0.577.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.71.0",
+    "sharp": "0.34.5",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.1",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/postcss": "^4.2.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "pretendard": "1.3.9",
+    "prisma": "6.19.3",
+    "tailwindcss": "^4.2.0",
+    "jiti": "^2.6.1",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.0"
+  }
+}
+
+

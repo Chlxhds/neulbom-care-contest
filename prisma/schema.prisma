@@ -1,0 +1,409 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  MANAGER
+  ADMIN
+}
+
+enum Language {
+  ko
+  en
+  zh
+}
+
+enum ReservationStatus {
+  PENDING_PAYMENT
+  REQUESTED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  PARTIAL_REFUNDED
+  REFUNDED
+}
+
+enum StepKey {
+  MEETING_DONE
+  CHECKIN_ASSIST
+  WAITING
+  RECOVERY_MEMO
+  PAYMENT_PHARMACY
+  ESCORT_DONE
+}
+
+enum PaymentKind {
+  CHARGE
+  REFUND
+}
+
+enum PaymentPurpose {
+  BOOKING
+  RESCHEDULE
+  OVERTIME
+  CANCELLATION
+}
+
+enum NotificationType {
+  TIMELINE
+  REPORT
+  BOOKING_CREATED
+}
+
+enum NotificationStatus {
+  PENDING
+  RECORDED
+  SENT
+  FAILED
+  SENDING
+  ACCEPTED
+  SKIPPED
+  NEEDS_REVIEW
+}
+
+model User {
+  id        String   @id @default(cuid())
+  role      Role     @default(CUSTOMER)
+  name      String   @db.VarChar(50)
+  phone     String   @unique @db.VarChar(15)
+  email     String?  @db.VarChar(254)
+  language  Language @default(ko)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  brandPayCredential BrandPayCredential?
+  managerProfile ManagerProfile?
+  reservations   Reservation[]
+  sessions       Session[]
+  timelineEvents TimelineEvent[]
+  reviews        Review[]
+  auditLogs      AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique @db.Char(64)
+  userId    String
+  expiresAt DateTime @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
+model OtpChallenge {
+  phoneHash     String   @id @db.Char(64)
+  codeHash      String   @db.Char(64)
+  attempts     Int      @default(0)
+  sentCount    Int      @default(1)
+  lastSentAt   DateTime @db.Timestamptz(3)
+  windowStart  DateTime @db.Timestamptz(3)
+  expiresAt    DateTime @db.Timestamptz(3)
+  consumedAt   DateTime? @db.Timestamptz(3)
+  @@index([expiresAt])
+}
+
+model ManagerProfile {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  headline          String    @db.VarChar(100)
+  yearsExperience   Int
+  licenseVerified   Boolean   @default(false)
+  licenseVerifiedAt DateTime? @db.Timestamptz(3)
+  languages         Language[]
+  availableAreas    String[]
+  isActive          Boolean   @default(false)
+  bio               String    @db.VarChar(1000)
+  bankAccountMasked String?   @db.VarChar(30)
+  ratingAvg         Float     @default(0)
+  completedCount    Int       @default(0)
+
+  user         User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reservations Reservation[]
+  reports      CompanionReport[]
+  @@index([licenseVerified, isActive])
+}
+
+model ServicePackage {
+  id                 String  @id @default(cuid())
+  slug               String  @unique @db.VarChar(50)
+  name               String  @db.VarChar(80)
+  summary            String  @db.VarChar(300)
+  durationMinutes    Int
+  basePriceKrw       Int
+  extra30MinPriceKrw Int
+  isActive           Boolean @default(true)
+  sortOrder          Int     @default(0)
+  reservations       Reservation[]
+
+  @@index([isActive, sortOrder])
+}
+
+model PickupOption {
+  id           String  @id @default(cuid())
+  slug         String  @unique @db.VarChar(50)
+  name         String  @db.VarChar(80)
+  description  String  @db.VarChar(300)
+  extraFeeKrw  Int
+  isActive     Boolean @default(true)
+  reservations Reservation[]
+}
+
+model ReservationCounter {
+  visitDate DateTime @id @db.Date
+  count     Int
+}
+
+model Reservation {
+  id                  String   @id @default(cuid())
+  reservationCode     String   @unique @db.VarChar(32)
+  creationKey         String   @db.Uuid
+  customerId          String
+  managerId           String?
+  servicePackageId    String
+  pickupOptionId      String
+  visitDate           DateTime @db.Date
+  meetTime            String   @db.VarChar(5)
+  expectedEndTime     String   @db.VarChar(5)
+  startsAt            DateTime @db.Timestamptz(3)
+  endsAt              DateTime @db.Timestamptz(3)
+  assignmentAcceptedAt DateTime? @db.Timestamptz(3)
+  actualEndedAt       DateTime? @db.Timestamptz(3)
+
+  patientName         String  @db.VarChar(50)
+  patientAgeGroup     String? @db.VarChar(20)
+  guardianName        String  @db.VarChar(50)
+  guardianPhone       String  @db.VarChar(15)
+  languagePreference  Language @default(ko)
+  memo                String? @db.Text
+  wheelchairNeeded    Boolean @default(false)
+  fastingCheckNeeded  Boolean @default(false)
+  nonMedicalConsent   Boolean
+  sensitiveMemoConsent Boolean @default(false)
+  sensitiveExpiresAt  DateTime? @db.Timestamptz(3)
+  sensitivePurgedAt   DateTime? @db.Timestamptz(3)
+
+  durationMinutes     Int
+  basePriceKrw        Int
+  extra30MinPriceKrw  Int
+  pickupFeeKrw        Int
+  surchargeKrw        Int @default(0)
+  discountKrw         Int @default(0)
+  totalPriceKrw       Int
+  extraTimeFeeKrw     Int @default(0)
+  changeFeeKrw        Int @default(0)
+  status              ReservationStatus @default(PENDING_PAYMENT)
+  paymentStatus       PaymentStatus     @default(UNPAID)
+  cancelReason        String? @db.VarChar(200)
+  cancelledAt         DateTime? @db.Timestamptz(3)
+  cancelFeeKrw        Int @default(0)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  customer       User             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  manager        ManagerProfile?  @relation(fields: [managerId], references: [id], onDelete: Restrict)
+  servicePackage ServicePackage   @relation(fields: [servicePackageId], references: [id], onDelete: Restrict)
+  pickupOption   PickupOption     @relation(fields: [pickupOptionId], references: [id], onDelete: Restrict)
+  timeline       TimelineEvent[]
+  report         CompanionReport?
+  payments       Payment[]
+  notifications  NotificationLog[]
+  review         Review?
+  share          GuardianShare?
+  attachments    ReservationAttachment[]
+  tossOrders     TossOrder[]
+  tossRefund     TossRefund?
+
+  @@unique([customerId, creationKey])
+  @@index([customerId, startsAt])
+  @@index([managerId, startsAt])
+  @@index([status, startsAt])
+  @@index([sensitiveExpiresAt])
+}
+
+model TimelineEvent {
+  id                  String   @id @default(cuid())
+  reservationId       String
+  actorId             String
+  stepKey             StepKey
+  title               String   @db.VarChar(80)
+  message             String   @db.VarChar(300)
+  note                String?  @db.Text
+  isVisibleToGuardian Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  reservation         Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  actor               User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, stepKey])
+  @@index([reservationId, createdAt])
+}
+
+model CompanionReport {
+  id                  String   @id @default(cuid())
+  reservationId       String   @unique
+  managerId           String
+  summaryText         String?  @db.Text
+  nextAppointmentNote String?  @db.Text
+  pharmacyNote        String?  @db.Text
+  safetyCheckNote     String?  @db.Text
+  guardrailWarnings   Json     @default("[]")
+  sentToGuardianAt    DateTime? @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  reservation         Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  manager             ManagerProfile @relation(fields: [managerId], references: [id], onDelete: Restrict)
+
+  @@index([managerId, createdAt])
+}
+
+model GuardianShare {
+  reservationId String   @id
+  tokenHash     String   @unique @db.Char(64)
+  expiresAt     DateTime @db.Timestamptz(3)
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model ReservationAttachment {
+  id            String   @id @default(cuid())
+  reservationId String
+  contentType   String   @db.VarChar(30)
+  payload       String   @db.Text
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime @db.Timestamptz(3)
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Payment {
+  id               String         @id @default(cuid())
+  reservationId    String
+  kind             PaymentKind
+  purpose          PaymentPurpose
+  amountKrw        Int
+  idempotencyKey   String         @unique @db.VarChar(150)
+  provider         String         @db.VarChar(30)
+  providerRef      String         @unique @db.VarChar(150)
+  originalChargeId String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  originalCharge Payment?    @relation("ChargeRefunds", fields: [originalChargeId], references: [id], onDelete: Restrict)
+  refunds        Payment[]   @relation("ChargeRefunds")
+
+  @@index([reservationId, createdAt])
+  @@index([originalChargeId])
+  @@index([createdAt, kind])
+}
+
+model NotificationLog {
+  id                   String @id @default(cuid())
+  reservationId        String
+  type                 NotificationType
+  deduplicationKey     String @unique @db.VarChar(150)
+  provider             String @db.VarChar(30)
+  status               NotificationStatus
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  deliveredAt         DateTime? @db.Timestamptz(3)
+  nextCheckAt          DateTime @default(now()) @db.Timestamptz(3)
+  attemptedAt          DateTime? @db.Timestamptz(3)
+  providerRequestId    String? @db.VarChar(200)
+  providerRecipientSeq Int?
+  lastErrorCode        String? @db.VarChar(60)
+  reservation          Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, status, nextCheckAt, id])
+}
+
+model KakaoSelfConnection {
+  id             String   @id @db.VarChar(30)
+  credential     String
+  accessExpiresAt DateTime @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  reservationId String   @unique
+  customerId    String
+  rating        Int
+  content       String   @db.VarChar(700)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  customer      User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String   @db.VarChar(40)
+  targetId   String   @db.VarChar(100)
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([targetId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+
+
+enum TossOrderState {
+  OPEN
+  CONFIRMING
+  DONE
+  FAILED
+}
+
+model TossOrder {
+  id            String          @id @default(uuid()) @db.Uuid
+  reservationId String
+  purpose       PaymentPurpose
+  amountKrw     Int
+  baseVersion   DateTime        @db.Timestamptz(3)
+  schedule      Json?
+  paymentKey    String?         @db.Text
+  state         TossOrderState  @default(OPEN)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  reservation   Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@index([reservationId, state])
+}
+
+model TossRefund {
+  reservationId  String      @id
+  idempotencyKey String      @unique @default(uuid()) @db.Uuid
+  plan           Json
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+}
+
+model BrandPayCredential {
+  userId       String   @id
+  accessToken  String   @db.Text
+  refreshToken String   @db.Text
+  expiresAt    DateTime @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
